@@ -1,0 +1,6 @@
+# Local environment variables for `wrangler dev`.
+# Copy this file to .dev.vars (git-ignored) and fill in real values there, never here.
+#
+# Step 01 needs no variables or secrets: the server has no auth and no database yet.
+# Later steps add placeholder names here, for example:
+# BETTER_AUTH_SECRET=replace-me
