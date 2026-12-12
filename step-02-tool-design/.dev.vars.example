@@ -1,0 +1,6 @@
+# Local environment variables for `wrangler dev`.
+# Copy this file to .dev.vars (git-ignored) and fill in real values there, never here.
+#
+# Step 02 needs no variables or secrets: no auth yet, and the KV namespace is a binding in wrangler.jsonc, not a secret.
+# Later steps add placeholder names here, for example:
+# BETTER_AUTH_SECRET=replace-me

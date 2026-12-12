@@ -1,0 +1,24 @@
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	// Each step deploys as its own Worker, so earlier steps stay live while they are graded.
+	"name": "learn-mcp-step-02",
+	"main": "src/index.ts",
+	// The day this step was created, in UTC. No nodejs_compat flag: Node.js
+	// compatibility is on by default for compatibility dates from 2026-08-04.
+	"compatibility_date": "2026-12-12",
+	// Publish on <name>.<your-subdomain>.workers.dev, so clients get a public /mcp URL.
+	"workers_dev": true,
+	"observability": {
+		"enabled": true
+	},
+	// The notes live in Workers KV, a store every copy of this Worker can read.
+	// The id is not a secret. It was printed by:
+	//   npx wrangler kv namespace create learn-mcp-step-02-notes --binding NOTES
+	// Local dev and tests use a local copy of KV; only a deploy uses this namespace.
+	"kv_namespaces": [
+		{
+			"binding": "NOTES",
+			"id": "f547bd4f5f1a4615b0608ea637f02005"
+		}
+	]
+}
