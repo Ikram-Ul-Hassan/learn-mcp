@@ -6,12 +6,21 @@ import { createServer } from "./server";
  * it only knows the route and the factory to call. For each request it calls
  * createServer() to build a fresh McpServer, so the handler is safe to share.
  *
- * We pass the factory itself, never a server instance (passing an instance
- * gives the old, sessionful "legacy" handler instead).
+ * We pass a factory, never a server instance (passing an instance gives the
+ * old, sessionful "legacy" handler instead).
+ *
+ * handler.notify publishes list-changed notifications to every client that
+ * holds a subscriptions/listen stream open on THIS handler, in THIS copy of
+ * the Worker. The factory only uses `handler` later, when a request runs, so
+ * referring to it inside the arrow function is safe.
  */
-const handler = createMcpHandler(createServer, {
-  route: "/mcp",
-});
+const handler = createMcpHandler(
+  () =>
+    createServer({
+      onNotesChanged: () => handler.notify.resourcesChanged(),
+    }),
+  { route: "/mcp" },
+);
 
 export default {
   // The Workers runtime needs an object with fetch() as the default export, not the
