@@ -60,6 +60,10 @@ export function registerNoteResources(server: McpServer, kv: KVNamespace): void 
           resources: page.notes.map((note) => ({
             uri: noteUri(note.id),
             name: note.title,
+            // Set the title too: otherwise every entry inherits the template's
+            // title ("Account note"), and clients that show titles list ten
+            // notes that all look the same.
+            title: note.title,
             description: `${note.kind} note${note.account ? ` about ${note.account}` : ""}, created ${note.createdAt}.`,
             mimeType: MIME_TYPE,
           })),

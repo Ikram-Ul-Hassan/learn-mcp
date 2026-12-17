@@ -29,7 +29,7 @@ describe("note resources", () => {
     const { note } = (await toolResult("create_note", { title: "Resource list check", body: "Listed?", kind: "call" })).structuredContent;
     const message = await readMessage(await rpc("resources/list"));
     const first = message.result.resources[0];
-    expect(first).toMatchObject({ uri: `note://${note.id}`, name: "Resource list check", mimeType: "text/markdown" });
+    expect(first).toMatchObject({ uri: `note://${note.id}`, name: "Resource list check", title: "Resource list check", mimeType: "text/markdown" });
     expect(first.description).toContain("call note");
   });
 

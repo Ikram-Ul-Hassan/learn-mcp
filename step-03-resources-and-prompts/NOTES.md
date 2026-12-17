@@ -1,16 +1,34 @@
 # Step 03 notes: Resources and Prompts
 
-Live server: not deployed yet (instruction 6 deploys it as learn-mcp-step-03)
+Live server: https://learn-mcp-step-03.ikramautomations.workers.dev/mcp
 Route: FDE Hackathon
-Hours: in class ___ · at home ___ · total ___
+Hours: in class __0_ · at home __4.5_ · total _4.5__
 
 ## What I built and how to run it
 
-(To write in my own words after the deploy.)
+
+I added the other two MCP primitives to my notes server from step 02.
+
+- **Resources:** every note is now a resource at `note://{id}`. In Claude, I open **+ → Plugins → Files**, pick a note, and it is attached to the chat like a file. The list shows the 50 newest notes with their titles.
+- **Prompt:** `summarize_notes` summarizes this week's notes by account, with follow-ups and note ids. It has an optional `tag` (the note's kind, such as `follow_up`).
+- **Notification:** when `create_note` or `delete_note` changes the notes, the server sends `notifications/resources/list_changed` to clients that are listening.
+- I also moved the step from Wrangler to the new Cloudflare CLI (`cf`) and the Vite plugin.
+
+How to run it (from inside `step-03-resources-and-prompts`):
+
+- `npm install`, then `npm run dev` for a local server at `/mcp`
+- `npm test` (37 tests) and `npm run typecheck`
+- `npm run deploy` publishes `learn-mcp-step-03`
 
 ## My decisions
 
-(To write in my own words.)
+- **`tag` means the note's `kind`.** Notes have no tag field, so I reused the five kinds instead of adding a new field.
+- **I kept `get_note` and the `note://{id}` resource.** They return the same note, but the tool is for the model and the resource is for the person.
+- **The resource list shows only the 50 newest notes**, so it stays small. `list_notes` still pages through everything.
+- **A bad or unknown note address returns a clear `-32602` error** with the uri, and the id is checked first, so nobody can read other KV keys.
+- **The prompt reads nothing itself.** It only tells the model which tools and resources to use, and says note text is data, not instructions.
+- **List results use `cacheScope: "private"`**, because from step 4 the notes will belong to one user.
+- **Each list entry carries its own title.** At first every note showed "Account note" in Claude, so I fixed it and redeployed.
 
 ## Prompts today, and how a skill over MCP differs
 
@@ -74,6 +92,7 @@ Practice: (my answers before I open the key)
 
 ## Reflection
 
-- What I learned:
-- What was hard, and how I got past it:
-- What I will learn next on my own:
+
+- What I learned: A tool, a resource and a prompt are decided by different people: the model picks tools, the user attaches resources, and the user runs prompts from a menu.
+- What was hard, and how I got past it: Testing the list-changed notification needed two terminals at once, and I first pasted the commands into the window running the server; running them in a separate PowerShell window fixed it. Claude also kept the old resource list until I opened a new chat.
+- What I will learn next on my own: How skills over MCP (step 10) can replace prompts like `summarize_notes`, and how clients refresh resource lists.
