@@ -45,6 +45,29 @@ A skill is packaged know-how: instructions (a `SKILL.md`) plus optional files, w
 
 **Sources:** the step 03 and step 10 READMEs, the [MCP prompts spec](https://modelcontextprotocol.io/specification/2026-07-28/server/prompts) (user-controlled, string arguments, `-32602` for a bad name or argument), and the build-mcp-server skill's resources-and-prompts reference.
 
+## Tool, resource or prompt? A review of the whole server
+
+The rule I used: **who should decide when the feature is used?** The model decides for tools, the app or user decides for resources, and the user decides for prompts. A second rule settles the rest: anything that changes data must be a tool, because resources and prompts must have no side effects.
+
+| Feature | Primitive | Who decides | Why it is this primitive |
+| --- | --- | --- | --- |
+| `list_notes` | Tool | Model | The model needs it in the middle of a task ("what did we note about Karachi Foods?") and chooses `limit` and `cursor` itself. Read-only. |
+| `get_note` | Tool | Model | Same data as the `note://{id}` resource, but the model can fetch it by itself, in every client. Read-only. |
+| `create_note` | Tool | Model | It writes to KV. A change of data is never a resource or a prompt. |
+| `delete_note` | Tool | Model, with the host free to ask the user first | It removes data for good, so it is a tool marked `destructiveHint: true`. |
+| `note://{id}` | Resource template | App or user | A rep attaches a specific note to the chat on purpose, like attaching a file. It has a fixed address, no side effects, and is listed with `resources/list`. |
+| `summarize_notes` | Prompt | User | A manager starts the same weekly task from a menu. It only builds a message and tells the model which tools and resources to use. |
+| List-changed notification | Not a primitive | Server | A hint sent on a `subscriptions/listen` stream after `create_note` or `delete_note`, so clients know to refresh `resources/list`. |
+
+**The overlap is on purpose.** `get_note` and `note://{id}` return the same note. That is not waste: the tool lets the model fetch a note itself, and the resource lets a person choose one. The README asks for the same data to be reachable all three ways.
+
+### Suggested moves and changes
+
+1. **Move the summary procedure to a skill in step 10 (keep the prompt here).** "How to summarize a week of notes" is a reusable procedure, which is exactly what a skill is for: the model could load it whenever someone asks for a summary, not only when they find the prompt in a menu. This step keeps the prompt because the README asks for one.
+2. **Consider an account resource, `account://{name}`.** Stockroom's ask says reps want to attach *an account's* notes, but today they attach one note at a time. A resource that returns every note for one account would match the ask better. It is a suggestion only: accounts are free text today, so it needs a decision on how account names are matched.
+3. **Add optional `kind` and `since` filters to `list_notes`.** The prompt has to tell the model to page and filter by itself, which costs calls and context. Filters on the tool would make the prompt shorter and the summary cheaper. This stays a tool, so nothing moves.
+4. **Keep the write tools as tools.** `create_note` and `delete_note` change data, so they can never become resources or prompts.
+
 ## Practice
 
 Practice: (my answers before I open the key)
