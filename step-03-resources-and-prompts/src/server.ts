@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { env } from "cloudflare:workers";
+import { registerSummarizeNotesPrompt } from "./prompts/summarize-notes";
 import { registerNoteResources } from "./resources/notes";
 import { registerCreateNote } from "./tools/create-note";
 import { registerDeleteNote } from "./tools/delete-note";
@@ -43,6 +44,9 @@ export function createServer(hooks: ServerHooks): McpServer {
 
   // Resources: the app or the user decides when to attach them.
   registerNoteResources(server, kv);
+
+  // Prompts: the user decides when to run them, from the app's menu.
+  registerSummarizeNotesPrompt(server);
 
   return server;
 }
