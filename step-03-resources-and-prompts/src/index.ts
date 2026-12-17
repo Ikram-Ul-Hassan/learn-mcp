@@ -14,7 +14,7 @@ const handler = createMcpHandler(createServer, {
 });
 
 export default {
-  // Wrangler needs an object with fetch() as the default export, not the
+  // The Workers runtime needs an object with fetch() as the default export, not the
   // handler function itself (a function default export is treated as a
   // WorkerEntrypoint class).
   fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
