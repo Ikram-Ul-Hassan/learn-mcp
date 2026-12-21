@@ -4,10 +4,10 @@ import { newNoteId } from "../src/notes/store";
 import { readMessage, rpc, toolResult } from "./mcp-client";
 
 describe("tool listing", () => {
-  it("lists exactly the four notes tools", async () => {
+  it("lists exactly the four notes tools and the admin tool", async () => {
     const message = await readMessage(await rpc("tools/list"));
     const names = message.result.tools.map((t: { name: string }) => t.name).sort();
-    expect(names).toEqual(["create_note", "delete_note", "get_note", "list_notes"]);
+    expect(names).toEqual(["create_note", "delete_note", "get_note", "list_company_members", "list_notes"]);
   });
 
   it("gives every tool a title, an output schema and the right annotations", async () => {
@@ -18,6 +18,7 @@ describe("tool listing", () => {
     // What each tool must tell the host about its side effects.
     const expected: Record<string, { readOnlyHint: boolean; destructiveHint: boolean }> = {
       list_notes: { readOnlyHint: true, destructiveHint: false },
+      list_company_members: { readOnlyHint: true, destructiveHint: false },
       get_note: { readOnlyHint: true, destructiveHint: false },
       create_note: { readOnlyHint: false, destructiveHint: false },
       delete_note: { readOnlyHint: false, destructiveHint: true },

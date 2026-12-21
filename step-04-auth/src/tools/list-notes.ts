@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { noteSummarySchema } from "../notes/schema";
-import { listNotes } from "../notes/store";
+import type { NoteStore } from "../notes/store";
 import { storageError, toolError } from "./errors";
 
 const inputSchema = z.object({
@@ -25,13 +25,14 @@ const outputSchema = z.object({
   nextCursor: z.string().nullable().describe("Pass this as cursor to get the next page, or null if this is the last page."),
 });
 
-export function registerListNotes(server: McpServer, kv: KVNamespace): void {
+export function registerListNotes(server: McpServer, notes: NoteStore): void {
   server.registerTool(
     "list_notes",
     {
       title: "List account notes",
       description:
-        "List the sales team's account notes, newest first: id, title, kind, account and date, without the full text. " +
+        "List the signed-in user's own account notes, newest first: id, title, kind, account and date, without the full text. " +
+        "Notes written by colleagues are not included. " +
         "Use this to show or browse notes, or to find the id of a note before calling get_note or delete_note. " +
         "Returns up to `limit` notes and a nextCursor for the next page.",
       inputSchema,
@@ -46,7 +47,7 @@ export function registerListNotes(server: McpServer, kv: KVNamespace): void {
     async ({ limit, cursor }) => {
       let page;
       try {
-        page = await listNotes(kv, limit, cursor);
+        page = await notes.list(limit, cursor);
       } catch (error) {
         // KV rejects a cursor it doesn't recognise (made up, or from an old listing).
         if (cursor) {

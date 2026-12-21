@@ -40,7 +40,7 @@ export function summarizeNotesText(tag: string | undefined, now: Date = new Date
   const since = sinceDate(now);
   const scope = tag ? `only the notes whose kind is "${tag}"` : "notes of every kind";
   return [
-    `Summarize the sales team's account notes from the last ${SUMMARY_DAYS} days (created on or after ${since}), covering ${scope}.`,
+    `Summarize the signed-in user's own account notes from the last ${SUMMARY_DAYS} days (created on or after ${since}), covering ${scope}.`,
     "",
     "Use this connector's notes tools and resources:",
     "1. Call list_notes with limit 50. It returns note summaries (id, title, kind, account, createdAt), newest first.",
@@ -66,7 +66,7 @@ export function registerSummarizeNotesPrompt(server: McpServer): void {
     {
       title: "Summarize this week's notes",
       description:
-        `Summarize the sales team's account notes from the last ${SUMMARY_DAYS} days, optionally only one kind (tag), ` +
+        `Summarize the signed-in user's own account notes from the last ${SUMMARY_DAYS} days, optionally only one kind (tag), ` +
         "with key points by account and follow-ups. The model reads the notes with list_notes, get_note and note:// resources.",
       argsSchema,
     },

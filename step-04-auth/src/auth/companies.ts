@@ -59,6 +59,38 @@ export async function ensureCompany(db: D1Database, user: { id: string; name: st
   return listMemberships(db, user.id);
 }
 
+export interface CompanyMember {
+  name: string;
+  email: string;
+  role: Role;
+  joinedAt: string;
+}
+
+/** The people in one company, oldest member first, and how many there are in total. */
+export async function listCompanyMembers(
+  db: D1Database,
+  orgId: string,
+  limit: number,
+): Promise<{ members: CompanyMember[]; total: number }> {
+  const [rows, count] = await db.batch([
+    db
+      .prepare(
+        `SELECT u."name" AS name, u."email" AS email, m."role" AS role, m."createdAt" AS joinedAt
+           FROM "member" m JOIN "user" u ON u."id" = m."userId"
+          WHERE m."organizationId" = ?1
+          ORDER BY m."createdAt", m."id"
+          LIMIT ?2`,
+      )
+      .bind(orgId, limit),
+    db.prepare(`SELECT count(*) AS total FROM "member" WHERE "organizationId" = ?1`).bind(orgId),
+  ]);
+  const members = (rows!.results as { name: string; email: string; role: string; joinedAt: string }[]).map((row) => ({
+    ...row,
+    role: toRole(row.role),
+  }));
+  return { members, total: (count!.results[0] as { total: number }).total };
+}
+
 /** Anything that isn't exactly "admin" gets the smaller set of rights. */
 function toRole(value: string): Role {
   return value === "admin" ? "admin" : "member";

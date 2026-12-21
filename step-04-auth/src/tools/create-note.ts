@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { ACCOUNT_MAX, BODY_MAX, TITLE_MAX, noteKindSchema, noteSchema } from "../notes/schema";
-import { createNote } from "../notes/store";
+import type { NoteStore } from "../notes/store";
 import { storageError } from "./errors";
 
 const inputSchema = z.object({
@@ -30,14 +30,15 @@ const inputSchema = z.object({
 const outputSchema = z.object({ note: noteSchema });
 
 /** onCreated runs after the note is saved, to tell listening clients the resource list changed. */
-export function registerCreateNote(server: McpServer, kv: KVNamespace, onCreated: () => void): void {
+export function registerCreateNote(server: McpServer, notes: NoteStore, onCreated: () => void): void {
   server.registerTool(
     "create_note",
     {
       title: "Save a new account note",
       description:
-        "Save a new account note, such as a call, meeting, email or follow-up with a customer. " +
+        "Save a new account note for the signed-in user, such as a call, meeting, email or follow-up with a customer. " +
         "Use this when the user asks to write down, save, record or remember something. " +
+        "Only this user can read it, not their colleagues. " +
         "Returns the new note with its id. It never changes an existing note.",
       inputSchema,
       outputSchema,
@@ -51,7 +52,7 @@ export function registerCreateNote(server: McpServer, kv: KVNamespace, onCreated
     async (input) => {
       let note;
       try {
-        note = await createNote(kv, input);
+        note = await notes.create(input);
       } catch (error) {
         // Creating is NOT idempotent: a blind retry could save the note twice.
         return storageError(

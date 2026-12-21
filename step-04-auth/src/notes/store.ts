@@ -1,3 +1,4 @@
+import type { Caller } from "../auth/caller";
 import { type Note, type NoteSummary, noteSchema, noteSummarySchema } from "./schema";
 
 /**
@@ -12,14 +13,34 @@ import { type Note, type NoteSummary, noteSchema, noteSummarySchema } from "./sc
  * KV is eventually consistent: a new or deleted note can take up to about a
  * minute to show up in other locations. That is fine for notes.
  *
- * This is still the step 03 code: no sign-in yet, so every caller shares one notebook.
- * Sign-in comes later in this step, and then every key names its owner.
+ * Every note belongs to one user in one company. notesFor(kv, caller) returns
+ * a store that can only reach that person's notes, so a tool has no way to ask
+ * for anyone else's: there is no owner argument to get wrong.
  */
 
-// Every note key starts with this prefix, so list_notes can list only notes.
-const KEY_PREFIX = "note:";
+/** The notes of one signed-in user, in the company they connected for. */
+export interface NoteStore {
+  create(input: NewNote): Promise<Note>;
+  /** The note, or null if this user has no note with this id. */
+  get(id: string): Promise<Note | null>;
+  /** Returns false if this user has no note with this id. */
+  delete(id: string): Promise<boolean>;
+  /** One page of note summaries, newest first. */
+  list(limit: number, cursor?: string): Promise<NotePage>;
+}
 
-const keyFor = (id: string): string => `${KEY_PREFIX}${id}`;
+/**
+ * org:<orgId>:user:<userId>:note:
+ *
+ * The ":" at the end matters: without it, the prefix for user "u1" would also
+ * match user "u12". For the same reason an id may not contain ":" itself.
+ */
+function notePrefix({ orgId, userId }: Pick<Caller, "orgId" | "userId">): string {
+  for (const id of [orgId, userId]) {
+    if (!id || id.includes(":")) throw new Error("A company or user id can't be used in a KV key");
+  }
+  return `org:${orgId}:user:${userId}:note:`;
+}
 
 // Used to make ids that sort newest first (see newNoteId).
 const MAX_TIMESTAMP_MS = 10_000_000_000_000; // the year 2286
@@ -47,51 +68,58 @@ export interface NewNote {
   account?: string | undefined;
 }
 
-export async function createNote(kv: KVNamespace, input: NewNote): Promise<Note> {
-  const note: Note = {
-    id: newNoteId(),
-    title: input.title,
-    body: input.body,
-    kind: input.kind,
-    account: input.account ?? null,
-    createdAt: new Date().toISOString(),
-  };
-  // The full note is the value. The summary (no body) rides along as KV
-  // metadata, which list() returns with each key for free.
-  const summary: NoteSummary = noteSummarySchema.parse(note);
-  await kv.put(keyFor(note.id), JSON.stringify(note), { metadata: summary });
-  return note;
-}
-
-/** Return the note, or null if no note has this id. */
-export async function getNote(kv: KVNamespace, id: string): Promise<Note | null> {
-  const raw = await kv.get(keyFor(id), "json");
-  if (raw === null) return null;
-  // Check what came out of storage too: never trust data just because we wrote it.
-  return noteSchema.parse(raw);
-}
-
-/** Delete the note. Returns false if no note had this id. */
-export async function deleteNote(kv: KVNamespace, id: string): Promise<boolean> {
-  const exists = (await kv.get(keyFor(id))) !== null;
-  if (!exists) return false;
-  await kv.delete(keyFor(id));
-  return true;
-}
-
 export interface NotePage {
   notes: NoteSummary[];
   nextCursor: string | null;
 }
 
-/** One page of note summaries, newest first. */
-export async function listNotes(kv: KVNamespace, limit: number, cursor?: string): Promise<NotePage> {
-  const result = await kv.list<NoteSummary>({ prefix: KEY_PREFIX, limit, cursor });
-  const notes: NoteSummary[] = [];
-  for (const key of result.keys) {
-    const parsed = noteSummarySchema.safeParse(key.metadata);
-    // Skip a key whose metadata is missing or broken, instead of failing the whole list.
-    if (parsed.success) notes.push(parsed.data);
-  }
-  return { notes, nextCursor: result.list_complete ? null : result.cursor };
+export function notesFor(kv: KVNamespace, caller: Pick<Caller, "orgId" | "userId">): NoteStore {
+  const prefix = notePrefix(caller);
+  const keyFor = (id: string): string => `${prefix}${id}`;
+
+  return {
+    async create(input) {
+      const note: Note = {
+        id: newNoteId(),
+        title: input.title,
+        body: input.body,
+        kind: input.kind,
+        account: input.account ?? null,
+        createdAt: new Date().toISOString(),
+      };
+      // The full note is the value. The summary (no body) rides along as KV
+      // metadata, which list() returns with each key for free.
+      const summary: NoteSummary = noteSummarySchema.parse(note);
+      await kv.put(keyFor(note.id), JSON.stringify(note), { metadata: summary });
+      return note;
+    },
+
+    async get(id) {
+      const raw = await kv.get(keyFor(id), "json");
+      if (raw === null) return null;
+      // Check what came out of storage too: never trust data just because we wrote it.
+      return noteSchema.parse(raw);
+    },
+
+    async delete(id) {
+      const exists = (await kv.get(keyFor(id))) !== null;
+      if (!exists) return false;
+      await kv.delete(keyFor(id));
+      return true;
+    },
+
+    async list(limit, cursor) {
+      const result = await kv.list<NoteSummary>({ prefix, limit, cursor });
+      const notes: NoteSummary[] = [];
+      for (const key of result.keys) {
+        // The cursor comes from the model, so don't rely on it staying inside
+        // our prefix: a key that isn't this user's is never returned.
+        if (!key.name.startsWith(prefix)) continue;
+        const parsed = noteSummarySchema.safeParse(key.metadata);
+        // Skip a key whose metadata is missing or broken, instead of failing the whole list.
+        if (parsed.success) notes.push(parsed.data);
+      }
+      return { notes, nextCursor: result.list_complete ? null : result.cursor };
+    },
+  };
 }

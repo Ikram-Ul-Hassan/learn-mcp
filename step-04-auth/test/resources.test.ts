@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
+import { notesFor } from "../src/notes/store";
 import { registerCreateNote } from "../src/tools/create-note";
 import { registerDeleteNote } from "../src/tools/delete-note";
 import { getDefaultToken, PROTOCOL_VERSION, readMessage, rpc, toolResult } from "./mcp-client";
@@ -134,6 +135,7 @@ describe("list-changed notification", () => {
   // ("Cannot perform I/O on behalf of a different request"). So these tests
   // check the part we own: the tools call the hook only when a note really
   // was created or deleted.
+  const notes = notesFor(env.NOTES, { orgId: "o1", userId: "u1" });
   type ToolHandler = (input: Record<string, unknown>) => Promise<{ isError?: boolean }>;
 
   /** Register one tool on a stand-in server and hand back its handler. */
@@ -151,8 +153,8 @@ describe("list-changed notification", () => {
 
   it("is triggered once by a successful create and once by a successful delete", async () => {
     const onChanged = vi.fn();
-    const create = captureHandler((server) => registerCreateNote(server, env.NOTES, onChanged));
-    const remove = captureHandler((server) => registerDeleteNote(server, env.NOTES, onChanged));
+    const create = captureHandler((server) => registerCreateNote(server, notes, onChanged));
+    const remove = captureHandler((server) => registerDeleteNote(server, notes, onChanged));
 
     const created = (await create({ title: "Hook check", body: "Did it fire?", kind: "general" })) as { structuredContent: { note: { id: string } } };
     expect(onChanged).toHaveBeenCalledTimes(1);
@@ -163,7 +165,7 @@ describe("list-changed notification", () => {
 
   it("is not triggered when a delete finds no note", async () => {
     const onChanged = vi.fn();
-    const remove = captureHandler((server) => registerDeleteNote(server, env.NOTES, onChanged));
+    const remove = captureHandler((server) => registerDeleteNote(server, notes, onChanged));
     const result = await remove({ id: "n_zzzzzzzzzzzzz" });
     expect(result.isError).toBe(true);
     expect(onChanged).not.toHaveBeenCalled();

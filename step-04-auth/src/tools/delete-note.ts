@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { noteIdSchema } from "../notes/schema";
-import { deleteNote } from "../notes/store";
+import type { NoteStore } from "../notes/store";
 import { storageError, toolError } from "./errors";
 
 const inputSchema = z.object({ id: noteIdSchema });
@@ -10,13 +10,13 @@ const outputSchema = z.object({
 });
 
 /** onDeleted runs after a note is really deleted, to tell listening clients the resource list changed. */
-export function registerDeleteNote(server: McpServer, kv: KVNamespace, onDeleted: () => void): void {
+export function registerDeleteNote(server: McpServer, notes: NoteStore, onDeleted: () => void): void {
   server.registerTool(
     "delete_note",
     {
       title: "Delete an account note",
       description:
-        "Permanently delete one account note by its id. This cannot be undone. " +
+        "Permanently delete one of the signed-in user's own account notes by its id. This cannot be undone. " +
         "Use this only when the user asks to delete or remove a specific note. " +
         "If you don't have the id, call list_notes first to find it.",
       inputSchema,
@@ -31,7 +31,7 @@ export function registerDeleteNote(server: McpServer, kv: KVNamespace, onDeleted
     async ({ id }) => {
       let deleted;
       try {
-        deleted = await deleteNote(kv, id);
+        deleted = await notes.delete(id);
       } catch (error) {
         // Deleting is idempotent, so a retry is safe.
         return storageError("delete_note", error, "Try again in a moment. If it keeps failing, tell the user the note may not have been deleted.");

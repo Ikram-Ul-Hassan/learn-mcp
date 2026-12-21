@@ -1,7 +1,7 @@
 import { McpServer, ProtocolError, ProtocolErrorCode, ResourceNotFoundError, ResourceTemplate } from "@modelcontextprotocol/server";
 import type { Note } from "../notes/schema";
 import { noteIdSchema } from "../notes/schema";
-import { getNote, listNotes } from "../notes/store";
+import type { NoteStore } from "../notes/store";
 
 /**
  * Every note is also a RESOURCE at note://{id}.
@@ -12,7 +12,8 @@ import { getNote, listNotes } from "../notes/store";
  * the person decides when it enters the conversation.
  *
  * The resource reads through the same store as the tools, so there is one
- * source of truth and one place that builds KV keys.
+ * source of truth and one place that builds KV keys. The store it is given
+ * belongs to the caller, so a note:// address from someone else finds nothing.
  */
 
 // resources/list shows only the newest notes. The SDK's list callback takes
@@ -44,7 +45,7 @@ function storageFailure(action: string, error: unknown): ProtocolError {
   return new ProtocolError(ProtocolErrorCode.InternalError, `The notes storage could not be reached, so the note could not be ${action}. Try again in a moment.`);
 }
 
-export function registerNoteResources(server: McpServer, kv: KVNamespace): void {
+export function registerNoteResources(server: McpServer, notes: NoteStore): void {
   server.registerResource(
     "note",
     new ResourceTemplate("note://{id}", {
@@ -52,7 +53,7 @@ export function registerNoteResources(server: McpServer, kv: KVNamespace): void 
       list: async () => {
         let page;
         try {
-          page = await listNotes(kv, RESOURCE_LIST_LIMIT);
+          page = await notes.list(RESOURCE_LIST_LIMIT);
         } catch (error) {
           throw storageFailure("listed", error);
         }
@@ -76,8 +77,7 @@ export function registerNoteResources(server: McpServer, kv: KVNamespace): void 
         `One sales account note as Markdown: title, kind, account, date and full text. ` +
         `Only the ${RESOURCE_LIST_LIMIT} newest notes are listed here; use the list_notes tool to find older ones.`,
       mimeType: MIME_TYPE,
-      // Not shared between callers. It changes nothing today (one shared
-      // notebook), but notes become per user later in this step, and this is already right.
+      // Each user gets a different answer, so no shared cache may keep it.
       cacheHint: { cacheScope: "private" },
     },
     // resources/read
@@ -96,7 +96,7 @@ export function registerNoteResources(server: McpServer, kv: KVNamespace): void 
 
       let note;
       try {
-        note = await getNote(kv, parsed.data);
+        note = await notes.get(parsed.data);
       } catch (error) {
         throw storageFailure("read", error);
       }
