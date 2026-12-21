@@ -1,4 +1,5 @@
 import { exports } from "cloudflare:workers";
+import { type Person, RESOURCE, tokenFor } from "./sign-in-flow";
 
 // The protocol revision this bootcamp follows. A 2026-07-28 request has no
 // handshake: it carries its version and capabilities on every call.
@@ -10,16 +11,23 @@ export const LEGACY_PROTOCOL_VERSION = "2025-11-25";
 
 let nextId = 1;
 
+// The person behind every call that doesn't pass its own token. Signed in once per test file.
+export const defaultPerson: Person = { id: "google-default", name: "Default", email: "default@example.com" };
+let defaultToken: Promise<string> | undefined;
+export const getDefaultToken = (): Promise<string> => (defaultToken ??= tokenFor(defaultPerson));
+
 /** Send one 2026-07-28 JSON-RPC request to our Worker, the way a client would. */
-export async function rpc(method: string, params: Record<string, unknown> = {}, toolName?: string): Promise<Response> {
+export async function rpc(method: string, params: Record<string, unknown> = {}, toolName?: string, token?: string): Promise<Response> {
   const headers: Record<string, string> = {
+    host: "localhost:5173",
+    authorization: `Bearer ${token ?? (await getDefaultToken())}`,
     "content-type": "application/json",
     accept: "application/json, text/event-stream",
     "mcp-protocol-version": PROTOCOL_VERSION,
     "mcp-method": method,
   };
   if (toolName) headers["mcp-name"] = toolName;
-  return exports.default.fetch("http://example.com/mcp", {
+  return exports.default.fetch(RESOURCE, {
     method: "POST",
     headers,
     body: JSON.stringify({
@@ -38,15 +46,17 @@ export async function rpc(method: string, params: Record<string, unknown> = {}, 
 }
 
 /** Call one tool (2026-07-28). */
-export function callTool(name: string, args: Record<string, unknown>): Promise<Response> {
-  return rpc("tools/call", { name, arguments: args }, name);
+export function callTool(name: string, args: Record<string, unknown>, token?: string): Promise<Response> {
+  return rpc("tools/call", { name, arguments: args }, name, token);
 }
 
 /** The same call in the older protocol: no _meta envelope, no handshake. */
-export function callToolLegacy(name: string, args: Record<string, unknown>): Promise<Response> {
-  return exports.default.fetch("http://example.com/mcp", {
+export async function callToolLegacy(name: string, args: Record<string, unknown>): Promise<Response> {
+  return exports.default.fetch(RESOURCE, {
     method: "POST",
     headers: {
+      host: "localhost:5173",
+      authorization: `Bearer ${await getDefaultToken()}`,
       "content-type": "application/json",
       accept: "application/json, text/event-stream",
       "mcp-protocol-version": LEGACY_PROTOCOL_VERSION,

@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { env } from "cloudflare:workers";
+import type { Caller } from "./auth/caller";
 import { registerSummarizeNotesPrompt } from "./prompts/summarize-notes";
 import { registerNoteResources } from "./resources/notes";
 import { registerCreateNote } from "./tools/create-note";
@@ -7,8 +8,10 @@ import { registerDeleteNote } from "./tools/delete-note";
 import { registerGetNote } from "./tools/get-note";
 import { registerListNotes } from "./tools/list-notes";
 
-/** What the server needs from outside itself. */
-export interface ServerHooks {
+/** What the server needs from outside itself, for one request. */
+export interface ServerContext {
+  /** The signed-in user, their company and their current role. Never from tool input. */
+  caller: Caller;
   /**
    * Called after a note is created or deleted, so the handler can tell
    * listening clients that the resource list changed. Passed in (not
@@ -26,7 +29,7 @@ export interface ServerHooks {
  * themselves live in Workers KV (the NOTES binding), never in a variable here
  * or at module level.
  */
-export function createServer(hooks: ServerHooks): McpServer {
+export function createServer(context: ServerContext): McpServer {
   const server = new McpServer({
     name: "learn-mcp-step-04",
     version: "0.1.0",
@@ -39,8 +42,8 @@ export function createServer(hooks: ServerHooks): McpServer {
   // Tools: the model decides when to call them.
   registerListNotes(server, kv);
   registerGetNote(server, kv);
-  registerCreateNote(server, kv, hooks.onNotesChanged);
-  registerDeleteNote(server, kv, hooks.onNotesChanged);
+  registerCreateNote(server, kv, context.onNotesChanged);
+  registerDeleteNote(server, kv, context.onNotesChanged);
 
   // Resources: the app or the user decides when to attach them.
   registerNoteResources(server, kv);

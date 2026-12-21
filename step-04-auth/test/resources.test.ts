@@ -3,7 +3,8 @@ import { env, exports } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 import { registerCreateNote } from "../src/tools/create-note";
 import { registerDeleteNote } from "../src/tools/delete-note";
-import { PROTOCOL_VERSION, readMessage, rpc, toolResult } from "./mcp-client";
+import { getDefaultToken, PROTOCOL_VERSION, readMessage, rpc, toolResult } from "./mcp-client";
+import { RESOURCE } from "./sign-in-flow";
 
 /** Read a note through resources/read and return the raw JSON-RPC message. */
 async function readResource(uri: string): Promise<any> { // any: raw JSON-RPC from the wire
@@ -73,9 +74,11 @@ describe("note resources", () => {
 describe("list-changed notification", () => {
   /** Open a subscriptions/listen stream, the way a client would, asking for resource list changes. */
   async function openListenStream(): Promise<ReadableStreamDefaultReader<Uint8Array>> {
-    const response = await exports.default.fetch("http://example.com/mcp", {
+    const response = await exports.default.fetch(RESOURCE, {
       method: "POST",
       headers: {
+        host: "localhost:5173",
+        authorization: `Bearer ${await getDefaultToken()}`,
         "content-type": "application/json",
         accept: "application/json, text/event-stream",
         "mcp-protocol-version": PROTOCOL_VERSION,

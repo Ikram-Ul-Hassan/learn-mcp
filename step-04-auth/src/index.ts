@@ -1,5 +1,6 @@
 import { createMcpHandler } from "agents/mcp/server";
-import { handleAuthRequest } from "./auth/routes";
+import { callerFrom, serveProtectedMcp } from "./auth/caller";
+import { authFor, handleAuthRequest } from "./auth/routes";
 import { createServer } from "./server";
 
 /**
@@ -16,8 +17,10 @@ import { createServer } from "./server";
  * referring to it inside the arrow function is safe.
  */
 const handler = createMcpHandler(
-  () =>
+  ({ authInfo }) =>
     createServer({
+      // Set for this one request by serveProtectedMcp below.
+      caller: callerFrom(authInfo),
       onNotesChanged: () => handler.notify.resourcesChanged(),
     }),
   { route: "/mcp" },
@@ -32,7 +35,10 @@ export default {
     const authResponse = await handleAuthRequest(request, env, ctx);
     if (authResponse) return authResponse;
 
-    // TODO (prompt 5): /mcp does not ask for a token yet. Don't deploy before it does.
-    return handler(request, env, ctx);
+    if (new URL(request.url).pathname !== "/mcp") return new Response("Not Found", { status: 404 });
+
+    // No tool, resource or prompt runs without a valid token.
+    const config = { db: env.AUTH_DB, baseURL: env.BETTER_AUTH_URL };
+    return serveProtectedMcp(request, authFor(env, ctx), config, handler);
   },
 } satisfies ExportedHandler<Env>;

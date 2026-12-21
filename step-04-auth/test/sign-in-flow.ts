@@ -16,7 +16,7 @@ export interface Person {
   email: string;
 }
 
-const base64url = (data: Uint8Array | string): string =>
+export const base64url = (data: Uint8Array | string): string =>
   btoa(typeof data === "string" ? data : String.fromCharCode(...data)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 
 /** Replace the outside world: Google's token endpoint and the app's CIMD document. */
@@ -152,4 +152,17 @@ export async function userIdOf(person: Person): Promise<string> {
   const row = await env.AUTH_DB.prepare(`SELECT "id" FROM "user" WHERE "email" = ?1`).bind(person.email).first<{ id: string }>();
   if (!row) throw new Error(`No user for ${person.email}`);
   return row.id;
+}
+
+/** Sign one person in from start to end, and return their access token. */
+export async function tokenFor(person: Person): Promise<string> {
+  const internet = mockInternet(() => person);
+  try {
+    const browser = new Browser();
+    const next = await signIn(browser);
+    if (next.pathname !== "/consent") throw new Error(`Expected /consent, got ${next.pathname}`);
+    return (await allowAndGetTokens(browser, next)).access_token;
+  } finally {
+    internet.mockRestore();
+  }
 }
