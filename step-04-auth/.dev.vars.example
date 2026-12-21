@@ -1,0 +1,6 @@
+# Local environment variables for `npm run dev` (cf dev).
+# Copy this file to .dev.vars (git-ignored) and fill in real values there, never here.
+#
+# Step 04 needs no variables or secrets yet (sign-in adds them later in this step), and the KV namespace is a binding in cloudflare.config.ts, not a secret.
+# Later steps add placeholder names here, for example:
+# BETTER_AUTH_SECRET=replace-me
