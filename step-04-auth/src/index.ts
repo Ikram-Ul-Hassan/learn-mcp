@@ -11,19 +11,22 @@ import { createServer } from "./server";
  * We pass a factory, never a server instance (passing an instance gives the
  * old, sessionful "legacy" handler instead).
  *
- * handler.notify publishes list-changed notifications to every client that
- * holds a subscriptions/listen stream open on THIS handler, in THIS copy of
- * the Worker. The factory only uses `handler` later, when a request runs, so
- * referring to it inside the arrow function is safe.
+ * We don't use handler.notify (step 03 did). It sends to EVERY open listen
+ * stream, so company A's client would hear each time someone in company B saved
+ * a note, and the SDK gives no way to pick the receivers.
  */
 const handler = createMcpHandler(
   ({ authInfo }) =>
     createServer({
       // Set for this one request by serveProtectedMcp below.
       caller: callerFrom(authInfo),
-      onNotesChanged: () => handler.notify.resourcesChanged(),
     }),
-  { route: "/mcp" },
+  {
+    route: "/mcp",
+    // No CORS headers, so no other website's page can read our answers. Claude and
+    // ChatGPT call us from their servers, where CORS doesn't apply.
+    corsOptions: false,
+  },
 );
 
 export default {

@@ -14,12 +14,6 @@ import { registerListNotes } from "./tools/list-notes";
 export interface ServerContext {
   /** The signed-in user, their company and their current role. Never from tool input. */
   caller: Caller;
-  /**
-   * Called after a note is created or deleted, so the handler can tell
-   * listening clients that the resource list changed. Passed in (not
-   * imported) so the tools never depend on the handler in index.ts.
-   */
-  onNotesChanged: () => void;
 }
 
 /**
@@ -32,10 +26,11 @@ export interface ServerContext {
  * or at module level.
  */
 export function createServer(context: ServerContext): McpServer {
-  const server = new McpServer({
-    name: "learn-mcp-step-04",
-    version: "0.1.0",
-  });
+  const server = new McpServer(
+    { name: "learn-mcp-step-04", version: "0.1.0" },
+    // We send no "the list changed" messages (see index.ts), so don't promise them.
+    { capabilities: { resources: { listChanged: false }, tools: { listChanged: false }, prompts: { listChanged: false } } },
+  );
 
   // `env` from cloudflare:workers holds this Worker's bindings. We read
   // env.NOTES here, per request, and bind it to the caller. Tools and resources
@@ -45,8 +40,8 @@ export function createServer(context: ServerContext): McpServer {
   // Tools: the model decides when to call them.
   registerListNotes(server, notes);
   registerGetNote(server, notes);
-  registerCreateNote(server, notes, context.onNotesChanged);
-  registerDeleteNote(server, notes, context.onNotesChanged);
+  registerCreateNote(server, notes);
+  registerDeleteNote(server, notes);
 
   // For company admins. It checks the caller's role itself.
   registerListCompanyMembers(server, env.AUTH_DB, context.caller);

@@ -5,6 +5,8 @@ import { consentPage, errorPage, selectCompanyPage, signInPage } from "./pages";
 
 const EXPIRED = "This sign-in link is not valid or has expired. Go back to your AI app and connect again.";
 
+const MAX_REGISTRATION_BYTES = 16 * 1024;
+
 /** Build Better Auth for this request, from this Worker's bindings. */
 export function authFor(env: Env, ctx: ExecutionContext): Auth {
   if (!env.BETTER_AUTH_SECRET || env.BETTER_AUTH_SECRET.length < 32) {
@@ -26,6 +28,11 @@ export async function handleAuthRequest(request: Request, env: Env, ctx: Executi
 
   // Better Auth serves its own endpoints and the discovery documents.
   if (pathname.startsWith("/api/auth/") || pathname.startsWith("/.well-known/")) {
+    if (pathname === "/api/auth/oauth2/register") {
+      // Anyone may register an app, so don't let them fill our database with huge values.
+      const body = await request.clone().arrayBuffer();
+      if (body.byteLength > MAX_REGISTRATION_BYTES) return new Response("Registration is too large", { status: 413 });
+    }
     return authFor(env, ctx).handler(request);
   }
   if (pathname === "/sign-in" || pathname === "/select-company" || pathname === "/consent") {

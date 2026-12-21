@@ -29,8 +29,7 @@ const inputSchema = z.object({
 
 const outputSchema = z.object({ note: noteSchema });
 
-/** onCreated runs after the note is saved, to tell listening clients the resource list changed. */
-export function registerCreateNote(server: McpServer, notes: NoteStore, onCreated: () => void): void {
+export function registerCreateNote(server: McpServer, notes: NoteStore): void {
   server.registerTool(
     "create_note",
     {
@@ -61,7 +60,6 @@ export function registerCreateNote(server: McpServer, notes: NoteStore, onCreate
           "The note may or may not have been saved. Call list_notes to check before trying again, so it isn't saved twice.",
         );
       }
-      onCreated(); // only after a successful save, never on an error
       return {
         content: [{ type: "text", text: `Saved note ${note.id}: ${note.title}` }],
         structuredContent: { note },

@@ -46,6 +46,9 @@ function page(title: string, body: string, status = 200): Response {
   });
 }
 
+/** An app can call itself anything. A very long name could push our warnings off the screen. */
+const shortName = (name: string): string => (name.length > 60 ? `${name.slice(0, 60)}…` : name);
+
 /** Carries the signed OAuth request from one page to the next. */
 const queryField = (oauthQuery: string): string =>
   `<input type="hidden" name="oauth_query" value="${escapeHtml(oauthQuery)}">`;
@@ -94,7 +97,7 @@ export function consentPage(oauthQuery: string, details: ConsentDetails): Respon
     : "<p><strong>This app registered itself, so its name is not verified.</strong></p>";
   return page(
     "Allow this connection?",
-    `<p>An app calling itself <strong>${escapeHtml(details.clientName)}</strong> wants to use Stockroom Notes.</p>
+    `<p>An app calling itself <strong>${escapeHtml(shortName(details.clientName))}</strong> wants to use Stockroom Notes.</p>
      ${identity}
      <p>You will be sent back to <code>${escapeHtml(details.returnsTo)}</code>.</p>
      <p>Signed in as ${escapeHtml(details.userEmail)}, for <strong>${escapeHtml(details.companyName)}</strong>.</p>

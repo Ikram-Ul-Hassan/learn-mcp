@@ -9,8 +9,7 @@ const outputSchema = z.object({
   deletedId: z.string().describe("The id of the note that was deleted."),
 });
 
-/** onDeleted runs after a note is really deleted, to tell listening clients the resource list changed. */
-export function registerDeleteNote(server: McpServer, notes: NoteStore, onDeleted: () => void): void {
+export function registerDeleteNote(server: McpServer, notes: NoteStore): void {
   server.registerTool(
     "delete_note",
     {
@@ -39,7 +38,6 @@ export function registerDeleteNote(server: McpServer, notes: NoteStore, onDelete
       if (!deleted) {
         return toolError(`No note has the id ${id}, so nothing was deleted. Call list_notes to find the right id.`);
       }
-      onDeleted(); // only when a note was really removed
       return {
         content: [{ type: "text", text: `Deleted note ${id}.` }],
         structuredContent: { deletedId: id },

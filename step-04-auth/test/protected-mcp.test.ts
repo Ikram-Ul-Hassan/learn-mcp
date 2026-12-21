@@ -127,6 +127,21 @@ describe("the caller inside a tool handler", () => {
   });
 });
 
+it("no answer carries a CORS header that lets another website read it", async () => {
+  const answers = [
+    await rpc("tools/list", {}, undefined, token),
+    await exports.default.fetch(RESOURCE, { method: "OPTIONS", headers: { origin: "https://evil.example" } }),
+    await exports.default.fetch(`${BASE}/api/auth/get-session`, { headers: { origin: "https://evil.example" } }),
+  ];
+  expect(answers[0]!.status).toBe(200);
+  for (const answer of answers) expect(answer.headers.get("access-control-allow-origin")).toBeNull();
+});
+
+it("promises no list-changed messages, because they would reach every company", async () => {
+  const message = await readMessage(await rpc("server/discover", {}, undefined, token));
+  expect(message.result.capabilities.resources).toEqual({ listChanged: false });
+});
+
 // Last, because it removes Asha.
 it("refuses a removed user on the next call, although the token is still genuine", async () => {
   expect((await callTool("list_notes", {}, token)).status).toBe(200);

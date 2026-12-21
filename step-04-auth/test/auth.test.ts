@@ -134,6 +134,66 @@ it("lets an app without CIMD register itself, but still asks the user", async ()
   expect(next.pathname).toBe("/consent");
 });
 
+describe("redirect addresses", () => {
+  let lastIp = 0;
+  const register = (body: object): Promise<Response> =>
+    exports.default.fetch(`${BASE}/api/auth/oauth2/register`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "cf-connecting-ip": `198.51.100.${++lastIp}` },
+      body: JSON.stringify({ client_name: "App", token_endpoint_auth_method: "none", ...body }),
+    });
+
+  it("must match the published one exactly", async () => {
+    for (const redirect_uri of [`${REDIRECT_URI}/`, `${REDIRECT_URI}?x=1`, REDIRECT_URI.replace("claude.ai", "claude.ai.evil.example")]) {
+      const to = locationOf(await new Browser().open(await authorizeUrl({ redirect_uri })));
+      // Our own error page: the browser is never sent to the wrong address.
+      expect(to.origin + to.pathname).toBe(`${BASE}/api/auth/error`);
+    }
+  });
+
+  it("can't be registered as a script, plain http or with a fragment", async () => {
+    for (const uri of ["javascript:alert(1)", "data:text/html,x", "http://evil.example/cb", "https://evil.example/cb#x"]) {
+      expect((await register({ redirect_uris: [uri] })).status, uri).toBe(400);
+    }
+  });
+
+  it("treat a * as an ordinary character, not a wildcard", async () => {
+    const response = await register({ redirect_uris: ["https://*.example.com/cb"] });
+    const { client_id } = (await response.json()) as { client_id: string };
+    const to = locationOf(await new Browser().open(await authorizeUrl({ client_id, redirect_uri: "https://evil.example.com/cb" })));
+    expect(to.pathname).toBe("/api/auth/error");
+  });
+
+  it("self-registration can't skip consent, ask for machine access or send huge data", async () => {
+    const redirect_uris = ["https://app.example/cb"];
+    expect((await register({ redirect_uris, skip_consent: true })).status).toBe(400);
+    expect((await register({ redirect_uris, grant_types: ["client_credentials"] })).status).toBe(400);
+    expect((await register({ redirect_uris, client_name: "x".repeat(20_000) })).status).toBe(413);
+  });
+});
+
+describe("codes and refresh tokens", () => {
+  it("need PKCE with S256", async () => {
+    const changes: Record<string, string>[] = [{ code_challenge_method: "plain" }, { code_challenge: "" }];
+    for (const change of changes) {
+      const to = locationOf(await new Browser().open(await authorizeUrl(change)));
+      expect(to.searchParams.get("error")).toBe("invalid_request");
+    }
+  });
+
+  it("a stolen refresh token used again also ends the newer one", async () => {
+    person = newPerson("hina");
+    const browser = new Browser();
+    const first = await allowAndGetTokens(browser, await signIn(browser));
+    const refresh = (refresh_token: string) => requestToken({ grant_type: "refresh_token", refresh_token });
+    const second = await refresh(first.refresh_token);
+    expect(second.status).toBe(200);
+    const { refresh_token: newer } = (await second.json()) as { refresh_token: string };
+    expect((await refresh(first.refresh_token)).status).toBe(400);
+    expect((await refresh(newer)).status).toBe(400);
+  });
+});
+
 describe("things that must be refused", () => {
   it("a redirect address the app didn't publish", async () => {
     const response = await new Browser().open(await authorizeUrl({ redirect_uri: "https://evil.example/callback" }));

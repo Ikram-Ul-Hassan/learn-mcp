@@ -1,11 +1,5 @@
-import type { McpServer } from "@modelcontextprotocol/server";
-import { env, exports } from "cloudflare:workers";
-import { describe, expect, it, vi } from "vitest";
-import { notesFor } from "../src/notes/store";
-import { registerCreateNote } from "../src/tools/create-note";
-import { registerDeleteNote } from "../src/tools/delete-note";
-import { getDefaultToken, PROTOCOL_VERSION, readMessage, rpc, toolResult } from "./mcp-client";
-import { RESOURCE } from "./sign-in-flow";
+import { describe, expect, it } from "vitest";
+import { readMessage, rpc, toolResult } from "./mcp-client";
 
 /** Read a note through resources/read and return the raw JSON-RPC message. */
 async function readResource(uri: string): Promise<any> { // any: raw JSON-RPC from the wire
@@ -69,105 +63,5 @@ describe("note resources", () => {
     await toolResult("delete_note", { id: note.id });
     expect(await listedUris()).not.toContain(`note://${note.id}`);
     expect((await readResource(`note://${note.id}`)).error.code).toBe(-32602);
-  });
-});
-
-describe("list-changed notification", () => {
-  /** Open a subscriptions/listen stream, the way a client would, asking for resource list changes. */
-  async function openListenStream(): Promise<ReadableStreamDefaultReader<Uint8Array>> {
-    const response = await exports.default.fetch(RESOURCE, {
-      method: "POST",
-      headers: {
-        host: "localhost:5173",
-        authorization: `Bearer ${await getDefaultToken()}`,
-        "content-type": "application/json",
-        accept: "application/json, text/event-stream",
-        "mcp-protocol-version": PROTOCOL_VERSION,
-        "mcp-method": "subscriptions/listen",
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: "listen-1",
-        method: "subscriptions/listen",
-        params: {
-          notifications: { resourcesListChanged: true },
-          _meta: {
-            "io.modelcontextprotocol/protocolVersion": PROTOCOL_VERSION,
-            "io.modelcontextprotocol/clientCapabilities": {},
-          },
-        },
-      }),
-    });
-    expect(response.status).toBe(200);
-    expect(response.headers.get("content-type")).toContain("text/event-stream");
-    return response.body!.getReader();
-  }
-
-  /** Read the stream until `text` appears, or give up after `ms`. */
-  async function readUntil(reader: ReadableStreamDefaultReader<Uint8Array>, text: string, ms = 3000): Promise<string> {
-    const decoder = new TextDecoder();
-    let seen = "";
-    const deadline = Date.now() + ms;
-    while (!seen.includes(text) && Date.now() < deadline) {
-      const chunk = await Promise.race([
-        reader.read(),
-        new Promise<{ done: true; value: undefined }>((resolve) => setTimeout(() => resolve({ done: true, value: undefined }), deadline - Date.now())),
-      ]);
-      if (chunk.done) break;
-      seen += decoder.decode(chunk.value, { stream: true });
-    }
-    return seen;
-  }
-
-  it("opens a subscriptions/listen stream and confirms the subscription", async () => {
-    const reader = await openListenStream();
-    try {
-      expect(await readUntil(reader, "notifications/subscriptions/acknowledged")).toContain('"resourcesListChanged":true');
-    } finally {
-      await reader.cancel();
-    }
-  });
-
-  // Delivery to the stream is checked by hand with two curl commands against
-  // npm run dev: one holds the listen stream open, one creates a note. Here
-  // the notifier would write into a stream
-  // opened by another request, which the Vitest runner forbids
-  // ("Cannot perform I/O on behalf of a different request"). So these tests
-  // check the part we own: the tools call the hook only when a note really
-  // was created or deleted.
-  const notes = notesFor(env.NOTES, { orgId: "o1", userId: "u1" });
-  type ToolHandler = (input: Record<string, unknown>) => Promise<{ isError?: boolean }>;
-
-  /** Register one tool on a stand-in server and hand back its handler. */
-  function captureHandler(register: (server: McpServer) => void): ToolHandler {
-    let handler: ToolHandler | undefined;
-    const fakeServer = {
-      registerTool: (_name: string, _config: unknown, callback: ToolHandler) => {
-        handler = callback;
-      },
-    } as unknown as McpServer; // only registerTool is used by the register functions
-    register(fakeServer);
-    if (!handler) throw new Error("the tool did not register a handler");
-    return handler;
-  }
-
-  it("is triggered once by a successful create and once by a successful delete", async () => {
-    const onChanged = vi.fn();
-    const create = captureHandler((server) => registerCreateNote(server, notes, onChanged));
-    const remove = captureHandler((server) => registerDeleteNote(server, notes, onChanged));
-
-    const created = (await create({ title: "Hook check", body: "Did it fire?", kind: "general" })) as { structuredContent: { note: { id: string } } };
-    expect(onChanged).toHaveBeenCalledTimes(1);
-
-    await remove({ id: created.structuredContent.note.id });
-    expect(onChanged).toHaveBeenCalledTimes(2);
-  });
-
-  it("is not triggered when a delete finds no note", async () => {
-    const onChanged = vi.fn();
-    const remove = captureHandler((server) => registerDeleteNote(server, notes, onChanged));
-    const result = await remove({ id: "n_zzzzzzzzzzzzz" });
-    expect(result.isError).toBe(true);
-    expect(onChanged).not.toHaveBeenCalled();
   });
 });
