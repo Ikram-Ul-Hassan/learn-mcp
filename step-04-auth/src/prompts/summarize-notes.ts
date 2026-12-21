@@ -23,7 +23,9 @@ const argsSchema = z.object({
   // list, so a typo such as "followup" is refused with the allowed values.
   // completable() goes INSIDE .optional(): the SDK looks for it under the
   // optional wrapper, and only then answers completion/complete.
-  tag: completable(noteKindSchema, (value) => NOTE_KINDS.filter((kind) => kind.startsWith(value ?? "")))
+  // It also marks the schema it is given, so it gets its own clone: marking the
+  // shared one twice crashes the dev server when it reloads this file.
+  tag: completable(noteKindSchema.clone(), (value) => NOTE_KINDS.filter((kind) => kind.startsWith(value ?? "")))
     .optional()
     .describe("Optional. Only summarize notes of this kind: call, meeting, email, follow_up or general. Leave empty for all notes."),
 });

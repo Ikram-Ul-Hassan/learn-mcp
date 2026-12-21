@@ -1,4 +1,5 @@
 import { createMcpHandler } from "agents/mcp/server";
+import { handleAuthRequest } from "./auth/routes";
 import { createServer } from "./server";
 
 /**
@@ -26,7 +27,12 @@ export default {
   // The Workers runtime needs an object with fetch() as the default export, not the
   // handler function itself (a function default export is treated as a
   // WorkerEntrypoint class).
-  fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    // Sign-in pages, OAuth endpoints and discovery documents.
+    const authResponse = await handleAuthRequest(request, env, ctx);
+    if (authResponse) return authResponse;
+
+    // TODO (prompt 5): /mcp does not ask for a token yet. Don't deploy before it does.
     return handler(request, env, ctx);
   },
 } satisfies ExportedHandler<Env>;
